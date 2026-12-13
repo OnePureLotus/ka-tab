@@ -1,4 +1,6 @@
 import { boardsStore } from '@/features/boards/store'
+import { isPrivacyBoardId } from '@/features/privacy/privacy-settings-cache'
+import { isPrivacyBoardUnlocked, privacyUnlockedBoardIds } from '@/features/privacy/privacy-session'
 import { collectionsStore } from '@/features/collections/store'
 import { notesStore } from '@/features/notes/store'
 import { sendCommand } from '@/shared/messaging/client'
@@ -50,9 +52,12 @@ const TopBar: Component<TopBarProps> = (props) => {
     const q = query().toLowerCase().trim()
     if (!q) return []
 
+    privacyUnlockedBoardIds()
+
     const out: SearchResult[] = []
 
     for (const col of collectionsStore.items) {
+      if (isPrivacyBoardId(col.boardId) && !isPrivacyBoardUnlocked(col.boardId)) continue
       const boardName = getBoardName(col.boardId)
       if (col.name.toLowerCase().includes(q)) {
         out.push({

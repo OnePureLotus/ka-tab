@@ -8,6 +8,9 @@ import {
 } from '@/shared/storage/client'
 import { onCleanup, onMount } from 'solid-js'
 import { createStore, produce } from 'solid-js/store'
+import { applyPrivacySettingsFromSettings } from '@/features/privacy/privacy-settings-cache'
+import { repairPrivacySettingsIfBoardMissing } from '@/features/privacy/privacy-board.service'
+import { lockAllPrivacyBoardSessions } from '@/features/privacy/privacy-session'
 import {
   addCollectionToBoard,
   createBoard,
@@ -35,8 +38,10 @@ export { boardsStore, setBoardsStore }
 export async function loadBoards(): Promise<void> {
   setBoardsStore('loading', true)
   try {
+    await repairPrivacySettingsIfBoardMissing()
     const items = await getAllBoards()
     const settings = await getSettings()
+    applyPrivacySettingsFromSettings(settings)
     let activeBoardId = settings.activeBoardId ?? null
 
     if (!activeBoardId || !items.some((b) => b.id === activeBoardId)) {
@@ -66,6 +71,10 @@ export async function loadBoards(): Promise<void> {
 }
 
 export async function setActiveBoard(boardId: string): Promise<void> {
+  const prevId = boardsStore.activeBoardId
+  if (prevId && prevId !== boardId) {
+    lockAllPrivacyBoardSessions()
+  }
   setBoardsStore('activeBoardId', boardId)
   const settings = await getSettings()
   await setSettings({ ...settings, activeBoardId: boardId })

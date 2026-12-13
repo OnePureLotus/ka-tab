@@ -238,7 +238,10 @@ export function initSyncEngine(): void {
     for (const entry of entries) {
       const tombstone = tombstoneFromChange(entry.key, entry.change)
       if (tombstone) tombstones.push(tombstone)
-      if (entry.key === 'katab:settings' && entry.change.newValue !== undefined) {
+      if (
+        (entry.key === 'katab:settings' || entry.key === 'katab:privacy:password') &&
+        entry.change.newValue !== undefined
+      ) {
         settingsChanged = true
       }
     }

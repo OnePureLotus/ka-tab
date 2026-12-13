@@ -47,6 +47,8 @@ export type SyncSnapshot = {
   settings: Settings
   settingsUpdatedAt: number
   tombstones: Tombstone[]
+  /** Plain-text privacy board password; bundled with settings LWW merge. */
+  privacyBoardPassword?: string
 }
 
 export type SyncPhase = 'idle' | 'syncing' | 'error'

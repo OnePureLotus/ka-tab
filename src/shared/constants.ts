@@ -1,5 +1,5 @@
 /** Must match `manifest.version` in wxt.config.ts */
-export const EXTENSION_VERSION = '0.0.16'
+export const EXTENSION_VERSION = '0.0.17'
 
 /** Max real network fetches per rolling window (skipping already-cached does not count). */
 export const FAVICON_FETCH_BATCH_SIZE = 10

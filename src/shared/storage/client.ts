@@ -21,6 +21,7 @@ export const STORAGE_KEYS = {
   MIGRATION_BOARDS_V1: 'local:katab:migration_v1_boards',
   FAVICON_CACHE_INDEX: 'local:katab:favicon-cache:index',
   FAVICON_CACHE: (id: string) => `local:katab:favicon-cache:${id}` as const,
+  PRIVACY_BOARD_PASSWORD: 'local:katab:privacy:password',
 } as const
 
 export { storage }
@@ -130,6 +131,26 @@ export async function getSettings(): Promise<Settings> {
 
 export async function setSettings(settings: Settings): Promise<void> {
   await storage.setItem(STORAGE_KEYS.SETTINGS, settings)
+}
+
+// ─── Privacy board password (plain text; synced via snapshot) ─────────────────
+
+export async function getPrivacyBoardPassword(): Promise<string | null> {
+  const value = await storage.getItem<string>(STORAGE_KEYS.PRIVACY_BOARD_PASSWORD)
+  return value ?? null
+}
+
+export async function setPrivacyBoardPassword(password: string): Promise<void> {
+  await storage.setItem(STORAGE_KEYS.PRIVACY_BOARD_PASSWORD, password)
+}
+
+export async function clearPrivacyBoardPassword(): Promise<void> {
+  await storage.removeItem(STORAGE_KEYS.PRIVACY_BOARD_PASSWORD)
+}
+
+export async function hasPrivacyBoardPassword(): Promise<boolean> {
+  const pwd = await getPrivacyBoardPassword()
+  return pwd != null && pwd.length > 0
 }
 
 // ─── Sync Meta ───────────────────────────────────────────────────────────────

@@ -27,6 +27,8 @@ export const SettingsSchema = v.object({
   openCollectionMode: v.picklist(['tab-group', 'new-window']),
   colorPalette: v.optional(v.array(ColorEntrySchema), DEFAULT_COLOR_PALETTE),
   activeBoardId: v.optional(v.string()),
+  privacyBoardEnabled: v.optional(v.boolean()),
+  privacyBoardId: v.optional(v.string()),
 })
 
 export type Settings = v.InferOutput<typeof SettingsSchema>

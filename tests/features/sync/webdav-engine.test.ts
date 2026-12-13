@@ -64,6 +64,9 @@ vi.mock('@/shared/storage/client', () => ({
   setCollection: vi.fn(async () => {}),
   setNote: vi.fn(async () => {}),
   setSettings: vi.fn(async () => {}),
+  getPrivacyBoardPassword: vi.fn(async () => null),
+  setPrivacyBoardPassword: vi.fn(async () => {}),
+  clearPrivacyBoardPassword: vi.fn(async () => {}),
   storage: {
     setItem: vi.fn(async () => {}),
     getItem: vi.fn(),

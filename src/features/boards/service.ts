@@ -1,7 +1,11 @@
 import { nanoid } from 'nanoid'
 import type { Board } from './types'
 
-export function createBoard(name: string, collectionIds: string[] = []): Board {
+export function createBoard(
+  name: string,
+  collectionIds: string[] = [],
+  options?: { isPrivate?: boolean },
+): Board {
   const now = Date.now()
   return {
     id: nanoid(),
@@ -9,6 +13,7 @@ export function createBoard(name: string, collectionIds: string[] = []): Board {
     collectionIds,
     createdAt: now,
     updatedAt: now,
+    ...(options?.isPrivate ? { isPrivate: true } : {}),
   }
 }
 

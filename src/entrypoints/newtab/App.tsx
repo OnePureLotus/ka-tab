@@ -23,6 +23,7 @@ import { sendCommand } from '@/shared/messaging/client'
 import { watchSettings } from '@/shared/messaging/storage-sync'
 import { MessageType } from '@/shared/messaging/types'
 import type { CollectionOpenPayload, Result } from '@/shared/messaging/types'
+import { applyPrivacySettingsFromSettings } from '@/features/privacy/privacy-settings-cache'
 import { getSettings } from '@/shared/storage/client'
 import { showToast } from '@/shared/toast'
 import type { Component } from 'solid-js'
@@ -58,8 +59,11 @@ const App: Component = () => {
 
     const s = await getSettings()
     applyTheme(s.theme)
+    applyPrivacySettingsFromSettings(s)
     const unwatch = watchSettings((updated) => {
-      if (updated) applyTheme(updated.theme)
+      if (!updated) return
+      applyTheme(updated.theme)
+      applyPrivacySettingsFromSettings(updated)
     })
     onCleanup(unwatch)
 

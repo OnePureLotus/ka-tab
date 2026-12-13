@@ -12,10 +12,13 @@ import {
   getAllBoards,
   getAllCollections,
   getAllNotes,
+  getPrivacyBoardPassword,
   getSettings,
+  clearPrivacyBoardPassword,
   setBoard,
   setCollection,
   setNote,
+  setPrivacyBoardPassword,
   setSettings,
   storage,
 } from '@/shared/storage/client'
@@ -39,11 +42,12 @@ export async function buildSnapshot(
     settingsUpdatedAt?: number
   } = {},
 ): Promise<SyncSnapshot> {
-  const [boards, collections, notes, settings] = await Promise.all([
+  const [boards, collections, notes, settings, privacyPassword] = await Promise.all([
     getAllBoards(),
     getAllCollections(),
     getAllNotes(),
     getSettings(),
+    getPrivacyBoardPassword(),
   ])
   return {
     schemaVersion: 2,
@@ -56,6 +60,9 @@ export async function buildSnapshot(
     settings,
     settingsUpdatedAt: extras.settingsUpdatedAt ?? 0,
     tombstones: extras.tombstones ?? [],
+    ...(settings.privacyBoardEnabled && privacyPassword
+      ? { privacyBoardPassword: privacyPassword }
+      : {}),
   }
 }
 
@@ -71,6 +78,7 @@ export function parseSnapshot(raw: string): SyncSnapshot {
     settings?: Partial<SyncSnapshot['settings']>
     settingsUpdatedAt?: number
     tombstones?: SyncSnapshot['tombstones']
+    privacyBoardPassword?: string
   }
   if (data.schemaVersion !== 1 && data.schemaVersion !== 2) {
     throw new Error('Unsupported snapshot schema version')
@@ -86,6 +94,7 @@ export function parseSnapshot(raw: string): SyncSnapshot {
     settings: { ...DEFAULT_SETTINGS, ...data.settings },
     settingsUpdatedAt: data.settingsUpdatedAt ?? 0,
     tombstones: data.tombstones ?? [],
+    ...(data.privacyBoardPassword ? { privacyBoardPassword: data.privacyBoardPassword } : {}),
   }
 }
 
@@ -153,8 +162,13 @@ export function mergeSnapshots(
   now = Date.now(),
 ): SyncSnapshot {
   const tombstones = mergeTombstones(local.tombstones, remote.tombstones, now)
-  const settings =
-    local.settingsUpdatedAt > remote.settingsUpdatedAt ? local.settings : remote.settings
+  const localSettingsWin = local.settingsUpdatedAt > remote.settingsUpdatedAt
+  const settings = localSettingsWin ? local.settings : remote.settings
+  const privacyBoardPassword = settings.privacyBoardEnabled
+    ? localSettingsWin
+      ? local.privacyBoardPassword
+      : remote.privacyBoardPassword
+    : undefined
   return {
     schemaVersion: 2,
     exportedAt: Math.max(local.exportedAt, remote.exportedAt),
@@ -166,6 +180,7 @@ export function mergeSnapshots(
     settings,
     settingsUpdatedAt: Math.max(local.settingsUpdatedAt, remote.settingsUpdatedAt),
     tombstones,
+    ...(privacyBoardPassword ? { privacyBoardPassword } : {}),
   }
 }
 
@@ -190,6 +205,7 @@ export function snapshotContentHash(snapshot: SyncSnapshot): string {
       settings: snapshot.settings,
       settingsUpdatedAt: snapshot.settingsUpdatedAt,
       tombstones: snapshot.tombstones,
+      privacyBoardPassword: snapshot.privacyBoardPassword,
     }),
   )
 }
@@ -296,6 +312,11 @@ export async function applySnapshotReplace(remote: SyncSnapshot): Promise<void> 
   }
 
   await setSettings({ ...DEFAULT_SETTINGS, ...remote.settings })
+  if (remote.settings.privacyBoardEnabled && remote.privacyBoardPassword) {
+    await setPrivacyBoardPassword(remote.privacyBoardPassword)
+  } else {
+    await clearPrivacyBoardPassword()
+  }
 }
 
 export async function applyConflictWinner(key: string, value: unknown): Promise<void> {

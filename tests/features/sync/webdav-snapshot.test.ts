@@ -200,6 +200,48 @@ describe('detectConflicts', () => {
     expect(conflicts[0]?.key).toBe('local:katab:collection:c1')
   })
 
+  it('bundles privacy password with settings last-write-wins', () => {
+    const local = {
+      ...emptySnapshot(2000, 'local'),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        privacyBoardEnabled: true,
+        privacyBoardId: 'private-1',
+      },
+      settingsUpdatedAt: 5000,
+      privacyBoardPassword: 'local-secret',
+    }
+    const remote = {
+      ...emptySnapshot(1500, 'remote'),
+      settings: { ...DEFAULT_SETTINGS },
+      settingsUpdatedAt: 1000,
+    }
+    const merged = mergeSnapshots(local, remote)
+    expect(merged.settings.privacyBoardEnabled).toBe(true)
+    expect(merged.privacyBoardPassword).toBe('local-secret')
+  })
+
+  it('drops privacy password when disabled settings win merge', () => {
+    const local = {
+      ...emptySnapshot(2000, 'local'),
+      settings: { ...DEFAULT_SETTINGS },
+      settingsUpdatedAt: 9000,
+    }
+    const remote = {
+      ...emptySnapshot(1500, 'remote'),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        privacyBoardEnabled: true,
+        privacyBoardId: 'private-1',
+      },
+      settingsUpdatedAt: 1000,
+      privacyBoardPassword: 'remote-secret',
+    }
+    const merged = mergeSnapshots(local, remote)
+    expect(merged.settings.privacyBoardEnabled).toBeUndefined()
+    expect(merged.privacyBoardPassword).toBeUndefined()
+  })
+
   it('does not flag settings-only differences as conflicts', () => {
     const local = {
       ...emptySnapshot(2000),

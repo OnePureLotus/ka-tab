@@ -1,5 +1,8 @@
 import BoardSwitcher from '@/features/boards/components/BoardSwitcher'
 import { boardsStore } from '@/features/boards/store'
+import PrivacyBoardGate from '@/features/privacy/components/PrivacyBoardGate'
+import { isPrivacyBoardId } from '@/features/privacy/privacy-settings-cache'
+import { isPrivacyBoardUnlocked, privacyUnlockedBoardIds } from '@/features/privacy/privacy-session'
 import Skeleton from '@/shared/components/Skeleton'
 import { showToast } from '@/shared/toast'
 import {
@@ -248,10 +251,34 @@ const CollectionBoard: Component<CollectionBoardProps> = (props) => {
   const hasBoard = () => props.activeBoardId != null && boardsStore.items.length > 0
   const isBoardEmpty = () => hasBoard() && boardCollections().length === 0
 
+  const activeBoardMeta = createMemo(() => {
+    const id = props.activeBoardId
+    if (!id) return null
+    return boardsStore.items.find((b) => b.id === id) ?? null
+  })
+
+  const needsPrivacyUnlock = createMemo(() => {
+    const id = props.activeBoardId
+    privacyUnlockedBoardIds()
+    if (!id || !isPrivacyBoardId(id)) return false
+    return !isPrivacyBoardUnlocked(id)
+  })
+
   return (
     <div style="padding: 24px; height: 100%; overflow-y: auto; box-sizing: border-box;">
       <BoardSwitcher {...(props.onSwitchBoard ? { onBoardChange: props.onSwitchBoard } : {})} />
 
+      <Show when={needsPrivacyUnlock()}>
+        <PrivacyBoardGate
+          boardId={props.activeBoardId!}
+          boardName={activeBoardMeta()?.name ?? 'Privacy'}
+          onUnlocked={() => {
+            /* reactive via privacyUnlockedBoardIds */
+          }}
+        />
+      </Show>
+
+      <Show when={!needsPrivacyUnlock()}>
       {/* Section header */}
       <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 20px; flex-wrap: wrap;">
         <div style="flex: 1;">
@@ -443,9 +470,10 @@ const CollectionBoard: Component<CollectionBoardProps> = (props) => {
           />
         </Show>
       </Show>
+      </Show>
 
       <CreateCollectionModal
-        open={showCreate()}
+        open={showCreate() && !needsPrivacyUnlock()}
         onClose={() => setShowCreate(false)}
         onCreate={handleCreate}
       />

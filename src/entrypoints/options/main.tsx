@@ -4,10 +4,22 @@ import { DEFAULT_SETTINGS } from '@/features/settings/types'
 import type { WebDavConfig } from '@/features/sync/webdav/types'
 import { DEFAULT_WEBDAV_CONFIG } from '@/features/sync/webdav/types'
 import type { SyncRuntimeStatus } from '@/features/sync/webdav/types'
+import {
+  disablePrivacyBoard,
+  enablePrivacyBoard,
+  MIN_PRIVACY_PASSWORD_LENGTH,
+} from '@/features/privacy/privacy-board.service'
+import { applyPrivacySettingsFromSettings } from '@/features/privacy/privacy-settings-cache'
 import { sendCommand } from '@/shared/messaging/client'
 import { watchSettings } from '@/shared/messaging/storage-sync'
 import { MessageType } from '@/shared/messaging/types'
-import { getAllCollections, getAllNotes, getSettings, setSettings } from '@/shared/storage/client'
+import {
+  getAllCollections,
+  getAllNotes,
+  getSettings,
+  hasPrivacyBoardPassword,
+  setSettings,
+} from '@/shared/storage/client'
 import type { Component } from 'solid-js'
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
 import { render } from 'solid-js/web'
@@ -85,6 +97,14 @@ const OptionsApp: Component = () => {
   const [syncBusy, setSyncBusy] = createSignal(false)
   const [faviconClearMessage, setFaviconClearMessage] = createSignal('')
   const [faviconClearBusy, setFaviconClearBusy] = createSignal(false)
+  const [privacyBoardOn, setPrivacyBoardOn] = createSignal(false)
+  const [privacyPassword, setPrivacyPassword] = createSignal('')
+  const [privacyPasswordConfirm, setPrivacyPasswordConfirm] = createSignal('')
+  const [privacyMessage, setPrivacyMessage] = createSignal('')
+  const [privacyBusy, setPrivacyBusy] = createSignal(false)
+  const [showDisablePrivacy, setShowDisablePrivacy] = createSignal(false)
+  const [disablePrivacyPassword, setDisablePrivacyPassword] = createSignal('')
+  const [disablePrivacyConfirm, setDisablePrivacyConfirm] = createSignal('')
 
   type SyncCommandResult = { ok: boolean; data?: unknown; error?: string }
 
@@ -92,6 +112,8 @@ const OptionsApp: Component = () => {
     const s = await getSettings()
     setLocalSettings(s)
     applyTheme(s.theme)
+    applyPrivacySettingsFromSettings(s)
+    setPrivacyBoardOn(Boolean(s.privacyBoardEnabled) && (await hasPrivacyBoardPassword()))
   }
 
   onMount(async () => {
@@ -105,6 +127,10 @@ const OptionsApp: Component = () => {
     setCollections(cols)
     setNotesCount(notes.length)
     applyTheme(s.theme)
+    applyPrivacySettingsFromSettings(s)
+    void hasPrivacyBoardPassword().then((hasPwd) =>
+      setPrivacyBoardOn(Boolean(s.privacyBoardEnabled) && hasPwd),
+    )
     if (configRes.ok && configRes.data) setWebdav(configRes.data as WebDavConfig)
     void refreshSyncStatus()
 
@@ -276,6 +302,48 @@ const OptionsApp: Component = () => {
       }
     }
     input.click()
+  }
+
+  async function handleEnablePrivacyBoard() {
+    setPrivacyBusy(true)
+    setPrivacyMessage('')
+    try {
+      const res = await enablePrivacyBoard(privacyPassword(), privacyPasswordConfirm())
+      if (!res.ok) {
+        setPrivacyMessage(res.error)
+        return
+      }
+      setPrivacyPassword('')
+      setPrivacyPasswordConfirm('')
+      await refreshSettingsFromStorage()
+      setPrivacyMessage('Privacy board enabled. Open a KaTab new tab to use it.')
+    } finally {
+      setPrivacyBusy(false)
+    }
+  }
+
+  async function handleDisablePrivacyBoard() {
+    if (disablePrivacyConfirm().trim() !== 'DELETE') {
+      setPrivacyMessage('Type DELETE in the confirmation field to continue.')
+      return
+    }
+    setPrivacyBusy(true)
+    setPrivacyMessage('')
+    try {
+      const res = await disablePrivacyBoard(disablePrivacyPassword())
+      if (!res.ok) {
+        setPrivacyMessage(res.error)
+        return
+      }
+      setShowDisablePrivacy(false)
+      setDisablePrivacyPassword('')
+      setDisablePrivacyConfirm('')
+      await refreshSettingsFromStorage()
+      await refreshCounts()
+      setPrivacyMessage('Privacy board disabled and its collections were removed.')
+    } finally {
+      setPrivacyBusy(false)
+    }
   }
 
   async function clearFaviconCacheAndKick() {
@@ -841,18 +909,156 @@ const OptionsApp: Component = () => {
               Privacy
             </h1>
             <p style={`font-size: 14px; color: ${T.textSecondary}; margin: 0 0 28px;`}>
-              Data is stored locally in your browser. Export or import JSON snapshots under Sync, or
-              configure WebDAV to sync across your own devices. Credentials never leave this device
-              except to authenticate with your server.
+              Local data and WebDAV/JSON backups. Privacy board credentials are stored in plain text
+              and included in sync snapshots so other devices can use the same password.
             </p>
 
-            <div
-              style={`background: ${T.surface}; border: 1px solid ${T.border}; border-radius: 10px; padding: 24px; max-width: 480px; font-size: 13px; color: ${T.textSecondary}; line-height: 1.6;`}
-            >
-              KaTab does not use Google or Microsoft account sync. Use local JSON export/import or
-              WebDAV under the Sync tab to back up and move data between devices. If two devices
-              edit the same item, resolve conflicts from the new tab page banner.
+            <div style="display: flex; flex-direction: column; gap: 20px; max-width: 560px;">
+              <SettingCard
+                title="Privacy board"
+                description="A separate board for sensitive bookmarks. Others cannot view it without the password on this device. Password cannot be changed or recovered after setup."
+              >
+                <Show
+                  when={privacyBoardOn()}
+                  fallback={
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                      <div>
+                        <label
+                          style={`display: block; font-size: 12px; font-weight: 500; color: ${T.textSecondary}; margin-bottom: 6px;`}
+                        >
+                          Password (min {MIN_PRIVACY_PASSWORD_LENGTH} characters)
+                        </label>
+                        <input
+                          type="password"
+                          autocomplete="new-password"
+                          value={privacyPassword()}
+                          onInput={(e) => setPrivacyPassword(e.currentTarget.value)}
+                          style={`width: 100%; height: 38px; padding: 0 12px; border: 1px solid ${T.border}; border-radius: 8px; background: ${T.surfaceSec}; color: ${T.textPrimary}; font-size: 12px; font-family: var(--katab-font-sans);`}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          style={`display: block; font-size: 12px; font-weight: 500; color: ${T.textSecondary}; margin-bottom: 6px;`}
+                        >
+                          Confirm password
+                        </label>
+                        <input
+                          type="password"
+                          autocomplete="new-password"
+                          value={privacyPasswordConfirm()}
+                          onInput={(e) => setPrivacyPasswordConfirm(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleEnablePrivacyBoard()
+                          }}
+                          style={`width: 100%; height: 38px; padding: 0 12px; border: 1px solid ${T.border}; border-radius: 8px; background: ${T.surfaceSec}; color: ${T.textPrimary}; font-size: 12px; font-family: var(--katab-font-sans);`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={privacyBusy()}
+                        onClick={() => void handleEnablePrivacyBoard()}
+                        style={`height: 40px; padding: 0 20px; border: none; border-radius: 8px; background: ${T.accent}; color: #fff; cursor: pointer; font-size: 13px; font-weight: 600; align-self: flex-start; opacity: ${privacyBusy() ? 0.6 : 1};`}
+                      >
+                        Enable privacy board
+                      </button>
+                    </div>
+                  }
+                >
+                  <div
+                    style={`font-size: 13px; color: ${T.textSecondary}; line-height: 1.6; margin-bottom: 12px;`}
+                  >
+                    Privacy board is on. Password cannot be changed or recovered. If you forget it,
+                    you must clear this extension&apos;s data in the browser. Enable state and
+                    password sync via WebDAV/JSON to your other devices.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDisablePrivacy(true)
+                      setPrivacyMessage('')
+                    }}
+                    style={`height: 38px; padding: 0 16px; border: 1px solid #ef4444; border-radius: 8px; background: transparent; color: #ef4444; cursor: pointer; font-size: 12px; font-weight: 600;`}
+                  >
+                    Disable privacy board…
+                  </button>
+                </Show>
+                <Show when={privacyMessage()}>
+                  <div style={`font-size: 12px; color: ${T.textPrimary}; margin-top: 8px;`}>
+                    {privacyMessage()}
+                  </div>
+                </Show>
+              </SettingCard>
+
+              <div
+                style={`background: ${T.surface}; border: 1px solid ${T.border}; border-radius: 10px; padding: 24px; font-size: 13px; color: ${T.textSecondary}; line-height: 1.6;`}
+              >
+                KaTab does not use Google or Microsoft account sync. Use JSON export/import or
+                WebDAV under the Sync tab. Sync files include your privacy board password in plain
+                text. Resolve edit conflicts from the new tab conflict banner.
+              </div>
             </div>
+
+            <Show when={showDisablePrivacy()}>
+              <div
+                style="position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 24px;"
+                onClick={() => setShowDisablePrivacy(false)}
+              >
+                <div
+                  style={`background: ${T.surface}; border: 1px solid ${T.border}; border-radius: 12px; padding: 24px; max-width: 420px; width: 100%;`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div
+                    style={`font-size: 18px; font-weight: 600; color: ${T.textPrimary}; margin-bottom: 8px;`}
+                  >
+                    Disable privacy board
+                  </div>
+                  <p style={`font-size: 13px; color: ${T.textSecondary}; margin: 0 0 16px; line-height: 1.5;`}>
+                    This deletes the privacy board and all collections inside it on this device.
+                    After WebDAV sync, other devices will remove it too.
+                  </p>
+                  <label
+                    style={`display: block; font-size: 12px; font-weight: 500; color: ${T.textSecondary}; margin-bottom: 6px;`}
+                  >
+                    Current password
+                  </label>
+                  <input
+                    type="password"
+                    autocomplete="current-password"
+                    value={disablePrivacyPassword()}
+                    onInput={(e) => setDisablePrivacyPassword(e.currentTarget.value)}
+                    style={`width: 100%; height: 38px; padding: 0 12px; border: 1px solid ${T.border}; border-radius: 8px; background: ${T.surfaceSec}; color: ${T.textPrimary}; font-size: 12px; margin-bottom: 12px;`}
+                  />
+                  <label
+                    style={`display: block; font-size: 12px; font-weight: 500; color: ${T.textSecondary}; margin-bottom: 6px;`}
+                  >
+                    Type DELETE to confirm
+                  </label>
+                  <input
+                    type="text"
+                    value={disablePrivacyConfirm()}
+                    onInput={(e) => setDisablePrivacyConfirm(e.currentTarget.value)}
+                    style={`width: 100%; height: 38px; padding: 0 12px; border: 1px solid ${T.border}; border-radius: 8px; background: ${T.surfaceSec}; color: ${T.textPrimary}; font-size: 12px; margin-bottom: 16px; font-family: var(--katab-font-mono);`}
+                  />
+                  <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                    <button
+                      type="button"
+                      onClick={() => setShowDisablePrivacy(false)}
+                      style={`height: 36px; padding: 0 14px; border: 1px solid ${T.border}; border-radius: 8px; background: transparent; cursor: pointer; font-size: 12px;`}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={privacyBusy()}
+                      onClick={() => void handleDisablePrivacyBoard()}
+                      style={`height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: #ef4444; color: #fff; cursor: pointer; font-size: 12px; font-weight: 600; opacity: ${privacyBusy() ? 0.6 : 1};`}
+                    >
+                      Disable and delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </Show>
           </Show>
         </main>
       </div>

@@ -13,6 +13,7 @@ type LegacyBackup = {
   collections?: SyncSnapshot['collections']
   notes?: SyncSnapshot['notes']
   settings?: Partial<SyncSnapshot['settings']>
+  privacyBoardPassword?: string
 }
 
 export function parseImportSnapshot(raw: string, deviceId: string): SyncSnapshot {
@@ -42,6 +43,7 @@ export function parseImportSnapshot(raw: string, deviceId: string): SyncSnapshot
       settings: { ...DEFAULT_SETTINGS, ...data.settings },
       settingsUpdatedAt: 0,
       tombstones: [],
+      ...(data.privacyBoardPassword ? { privacyBoardPassword: data.privacyBoardPassword } : {}),
     }
   }
 }
@@ -59,6 +61,9 @@ export function stampSnapshotForImport(snapshot: SyncSnapshot, deviceId: string)
     settings: { ...DEFAULT_SETTINGS, ...snapshot.settings },
     settingsUpdatedAt: now,
     tombstones: snapshot.tombstones ?? [],
+    ...(snapshot.privacyBoardPassword
+      ? { privacyBoardPassword: snapshot.privacyBoardPassword }
+      : {}),
   }
 }
 

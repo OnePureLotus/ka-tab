@@ -3,6 +3,8 @@ import { getBoard, setBoard } from '@/shared/storage/client'
 import type { Component } from 'solid-js'
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { isPrivacyBoardId } from '@/features/privacy/privacy-settings-cache'
+import type { Board } from '../types'
 import { addCollectionToBoard } from '../service'
 import { addBoard, boardsStore, removeBoard, renameBoardInStore, setActiveBoard } from '../store'
 import { detachCollectionFromBoard } from '../store'
@@ -87,6 +89,10 @@ const BoardSwitcher: Component<BoardSwitcherProps> = (props) => {
 
   const deleteBoard = () => boardsStore.items.find((b) => b.id === deleteBoardId()) ?? null
 
+  function isPrivateBoard(board: Board): boolean {
+    return Boolean(board.isPrivate) || isPrivacyBoardId(board.id)
+  }
+
   const menuItemStyle =
     'display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 14px; border: none; background: transparent; cursor: pointer; font-size: 13px; color: var(--katab-color-text-primary); transition: background 100ms;'
 
@@ -130,10 +136,10 @@ const BoardSwitcher: Component<BoardSwitcherProps> = (props) => {
                   style={`height: 32px; padding: 0 10px; border: none; border-radius: 8px; background: transparent; cursor: pointer; font-size: 13px; font-weight: ${isActive() ? '600' : '500'}; white-space: nowrap; color: ${isActive() ? 'var(--katab-color-accent)' : 'var(--katab-color-text-secondary)'};`}
                 >
                   <span style="max-width: 160px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle;">
-                    {board.name}
+                    {isPrivateBoard(board) ? `🔒 ${board.name}` : board.name}
                   </span>
                 </button>
-                <Show when={isActive()}>
+                <Show when={isActive() && !isPrivateBoard(board)}>
                   <button
                     type="button"
                     aria-label="Board options"
